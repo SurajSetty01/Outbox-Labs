@@ -1,0 +1,182 @@
+// ReachInbox — Email Job Scheduler
+// Datasource: PostgreSQL (see docker-compose.yml)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  avatarUrl    String?
+  googleId     String?  @unique
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  senders   Sender[]
+  campaigns Campaign[]
+  emailJobs EmailJob[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Senders — a pool of SMTP identities. Rate limiting is enforced per sender.
+// ---------------------------------------------------------------------------
+
+model Sender {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  fromName  String
+  fromEmail String
+
+  smtpHost   String
+  smtpPort   Int     @default(587)
+  smtpSecure Boolean @default(false)
+  smtpUser   String
+  smtpPass   String
+
+  /// Per-sender override for MAX_EMAILS_PER_HOUR_PER_SENDER. Null = use env default.
+  hourlyLimit Int?
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaigns Campaign[]
+  emailJobs EmailJob[]
+
+  @@unique([userId, fromEmail])
+  @@map("senders")
+}
+
+// ---------------------------------------------------------------------------
+// Campaigns — one "Compose & Schedule" action from the dashboard.
+// ---------------------------------------------------------------------------
+
+enum CampaignStatus {
+  SCHEDULED
+  RUNNING
+  COMPLETED
+  CANCELLED
+}
+
+model Campaign {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   Sender @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  subject  String
+  bodyHtml String @db.Text
+  bodyText String @db.Text
+
+  /// When the first email of this campaign should go out.
+  startAt DateTime
+  /// Minimum gap the user requested between two consecutive sends, in ms.
+  delayBetweenMs Int
+  /// Max emails this campaign may emit per clock hour.
+  hourlyLimit Int
+
+  totalRecipients Int            @default(0)
+  status          CampaignStatus @default(SCHEDULED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  emailJobs EmailJob[]
+
+  @@index([userId, createdAt])
+  @@map("campaigns")
+}
+
+// ---------------------------------------------------------------------------
+// EmailJob — one row per (campaign, recipient). This table is the source of
+// truth; Redis/BullMQ is a disposable execution layer rebuilt from these rows.
+// ---------------------------------------------------------------------------
+
+enum EmailStatus {
+  SCHEDULED // persisted, waiting for its delivery slot
+  QUEUED // handed to BullMQ, delayed job exists
+  PROCESSING // a worker has claimed it
+  SENT // delivered to SMTP, message id recorded
+  FAILED // exhausted all retries
+  CANCELLED // user cancelled before it fired
+}
+
+model EmailJob {
+  id String @id @default(cuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   Sender @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  recipientEmail String
+  recipientName  String?
+
+  /// Position within the campaign. Used to restore ordering after a reschedule.
+  sequence Int
+
+  /// The current target delivery time. Moves forward if rate limiting defers it.
+  scheduledAt DateTime
+  status      EmailStatus @default(SCHEDULED)
+
+  attempts    Int @default(0)
+  maxAttempts Int @default(3)
+
+  /// Deterministic BullMQ job id — the primary idempotency guard.
+  queueJobId String @unique
+
+  messageId  String?
+  previewUrl String?
+  sentAt     DateTime?
+  lastError  String?   @db.Text
+  lockedAt   DateTime?
+
+  /// How many times the hourly limiter pushed this into a later window.
+  rescheduleCount Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Hard guarantee that one recipient cannot be scheduled twice in a campaign.
+  @@unique([campaignId, recipientEmail])
+  @@index([userId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([campaignId, sequence])
+  @@map("email_jobs")
+}
+
+// ---------------------------------------------------------------------------
+// Idempotency — replay protection for POST /api/campaigns.
+// ---------------------------------------------------------------------------
+
+model IdempotencyRecord {
+  key         String   @id
+  userId      String
+  requestHash String
+  responseId  String
+  createdAt   DateTime @default(now())
+
+  @@map("idempotency_records")
+}

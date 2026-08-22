@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-white text-ink antialiased;
+    font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+      Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* The design uses hairline rules; keep them crisp rather than blurry. */
+  ::selection {
+    @apply bg-brand-tint text-ink;
+  }
+
+  input::placeholder,
+  textarea::placeholder,
+  [contenteditable][data-placeholder]:empty::before {
+    @apply text-muted-3;
+  }
+
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    pointer-events: none;
+    display: block;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  [contenteditable]:focus-visible {
+    @apply outline-none ring-2 ring-brand/35 ring-offset-1 ring-offset-white;
+  }
+}
+
+@layer components {
+  /* Scrollbars styled to stay out of the way of the very light UI. */
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #d8dee6 transparent;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background-color: #d8dee6;
+    border-radius: 999px;
+  }
+  .scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Loading placeholder used by the mail list. */
+  .skeleton {
+    @apply relative overflow-hidden rounded bg-divider;
+  }
+  .skeleton::after {
+    @apply absolute inset-0 animate-shimmer;
+    content: '';
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+    transform: translateX(-100%);
+  }
+
+  /* Body copy inside a rendered email. */
+  .email-body {
+    @apply text-15 leading-[1.7] text-ink;
+  }
+  .email-body p {
+    @apply my-3;
+  }
+  .email-body a {
+    @apply text-brand underline underline-offset-2;
+  }
+  .email-body ul {
+    @apply my-3 list-disc pl-6;
+  }
+  .email-body ol {
+    @apply my-3 list-decimal pl-6;
+  }
+  .email-body blockquote {
+    @apply my-3 border-l-[3px] border-brand pl-4 text-muted-2;
+  }
+  .email-body h1,
+  .email-body h2,
+  .email-body h3 {
+    @apply my-4 font-semibold text-ink;
+  }
+  .email-body img {
+    @apply max-w-full rounded-lg;
+  }
+}

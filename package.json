@@ -1,0 +1,23 @@
+{
+  "name": "reachinbox-email-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Root convenience scripts. The real packages live in backend/ and frontend/.",
+  "scripts": {
+    "setup": "npm --prefix backend install && npm --prefix frontend install",
+    "dev": "node scripts/dev-help.mjs",
+    "dev:api": "npm --prefix backend run dev",
+    "dev:worker": "npm --prefix backend run dev:worker",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "prisma:migrate": "npm --prefix backend run prisma:migrate",
+    "prisma:studio": "npm --prefix backend run prisma:studio",
+    "smtp:verify": "npm --prefix backend run smtp:verify --",
+    "smtp:use": "npm --prefix backend run smtp:use --",
+    "senders:sync": "npm --prefix backend run senders:sync --",
+    "loadtest": "npm --prefix backend run loadtest --",
+    "demo:schedule": "npm --prefix backend run demo:schedule --",
+    "reset:demo": "npm --prefix backend run reset:demo --"
+  }
+}
